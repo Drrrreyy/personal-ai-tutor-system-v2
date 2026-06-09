@@ -1,0 +1,9 @@
+{
+  "systemVersion": "v2-draft",
+  "mode": "cyber-one-on-one-tutor",
+  "activeSubject": "数学一",
+  "activeSessionId": null,
+  "activeContextPack": "context_packs/start_math_mvp.md",
+  "status": "scaffolded",
+  "nextAction": "确认单科 MVP 的主教材和第一节课范围。"
+}
