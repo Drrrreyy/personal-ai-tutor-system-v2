@@ -5,6 +5,7 @@ import pytest
 
 from scripts.tutor.db import initialize_schema
 from scripts.tutor.events import EventError, record_event, record_mastery_update
+from scripts.tutor.obsidian import export_session_note
 
 
 def seed_subject_and_unit(db_path):
@@ -117,3 +118,69 @@ def test_record_mastery_update_stores_misconception_and_next_action(tmp_path):
         "补一个反例判断题。",
     )
     assert event_count == 1
+
+
+def test_export_session_note_writes_markdown_summary(tmp_path):
+    db_path = tmp_path / "tutor.sqlite"
+    out_path = tmp_path / "obsidian" / "session-1.md"
+    initialize_schema(db_path)
+    subject_id, unit_id = seed_subject_and_unit(db_path)
+    record_event(
+        db_path=db_path,
+        session_id="session-1",
+        subject_id=subject_id,
+        unit_id=unit_id,
+        event_type="question_asked",
+        payload={"question": "极限关注 x=0 的取值吗？"},
+    )
+    record_mastery_update(
+        db_path=db_path,
+        session_id="session-1",
+        subject_id=subject_id,
+        unit_id=unit_id,
+        concept="函数极限定义",
+        level="basic_understanding",
+        evidence="能说出极限关注趋近过程。",
+        misconception="仍混淆点值和极限。",
+        next_action="补一个反例判断题。",
+    )
+
+    note = export_session_note(db_path=db_path, session_id="session-1", out_path=out_path)
+
+    saved = out_path.read_text(encoding="utf-8")
+    assert note == saved
+    assert "# 课堂复盘：session-1" in saved
+    assert "数学一" in saved
+    assert "函数极限" in saved
+    assert "question_asked" in saved
+    assert "极限关注 x=0 的取值吗？" in saved
+    assert "能说出极限关注趋近过程。" in saved
+    assert "仍混淆点值和极限。" in saved
+    assert "补一个反例判断题。" in saved
+
+
+def test_export_session_note_does_not_update_database(tmp_path):
+    db_path = tmp_path / "tutor.sqlite"
+    initialize_schema(db_path)
+    subject_id, unit_id = seed_subject_and_unit(db_path)
+    record_event(
+        db_path=db_path,
+        session_id="session-1",
+        subject_id=subject_id,
+        unit_id=unit_id,
+        event_type="question_asked",
+        payload={"question": "demo"},
+    )
+    with sqlite3.connect(db_path) as connection:
+        before = connection.execute("SELECT COUNT(*) FROM classroom_events").fetchone()[0]
+
+    export_session_note(
+        db_path=db_path,
+        session_id="session-1",
+        out_path=tmp_path / "note.md",
+    )
+
+    with sqlite3.connect(db_path) as connection:
+        after = connection.execute("SELECT COUNT(*) FROM classroom_events").fetchone()[0]
+
+    assert after == before
